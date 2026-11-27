@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Падел Клуб</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly club scoreboard, practical, quick to use after a match
+   IDEA: the clubhouse board beside a padel court — blue turf, white lines, optic-yellow ball
+   PICTURE: the working board itself: a court-shaped game entry card and live tables
+   COLOUR and TYPE: court blue dominant, white panels, ball yellow accent; Oswald numbers + Inter
+   LAYOUT: blue header band with bank and leader, tab bar, one calm column of cards */
+:root{color-scheme:light dark;--bg:light-dark(#eef2f7,#0a1426);--panel:light-dark(#fff,#13213a);--ink:light-dark(#0f1d33,#e8eef8);--mute:light-dark(#5a6a82,#9db0cc);--line:light-dark(#d7dfea,#24375a);--court:#1d56a3;--court2:#17478a;--ball:#d6f03c;--good:light-dark(#127a3a,#5fd38a);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:Oswald,Inter,sans-serif;font-weight:600;letter-spacing:.01em}
+.top{background:linear-gradient(180deg,var(--court),var(--court2));color:#fff;padding:22px max(4vw,16px) 0;position:relative;overflow:hidden}
+.top svg.lines{position:absolute;inset:0;width:100%;height:100%;opacity:.18;pointer-events:none}
+.wrap{max-width:860px;margin:0 auto;position:relative}
+h1{font-size:clamp(30px,6vw,44px);line-height:1.05;margin:0 0 14px;text-wrap:balance}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.stat{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-radius:14px;padding:10px 12px}
+.stat b{display:block;font:600 clamp(20px,5vw,30px)/1.1 Oswald,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat span{font-size:13px;opacity:.85}
+.stat.hot b{color:var(--ball)}
+nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+nav a{flex:none;color:#fff;text-decoration:none;padding:12px 14px;font-weight:600;border-radius:12px 12px 0 0;opacity:.8;min-height:44px}
+nav a.on{background:var(--bg);color:var(--ink);opacity:1}
+main{max-width:860px;margin:0 auto;padding:18px max(4vw,12px) 60px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px}
+h2{font-size:26px;margin:4px 0 12px}h3{font-size:19px;margin:0 0 10px}
+label{display:block;font-size:13px;color:var(--mute);font-weight:500}
+input,select,button{font:inherit;font-size:16px;color:var(--ink)}
+input,select{width:100%;min-height:44px;margin-top:4px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+input:focus-visible,select:focus-visible,button:focus-visible,nav a:focus-visible{outline:3px solid var(--ball);outline-offset:2px}
+button{min-height:44px;border:0;border-radius:12px;padding:10px 16px;font-weight:600;cursor:pointer;background:var(--court);color:#fff}
+button.ghost{background:transparent;color:var(--mute);border:1px solid var(--line)}
+button.x{min-height:36px;min-width:36px;padding:4px 8px;background:transparent;color:var(--mute);font-size:18px}
+button:disabled{opacity:.5;cursor:not-allowed}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.court{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;margin:14px 0;background:var(--court);border-radius:14px;padding:12px;border:3px solid #fff;outline:1px solid var(--line)}
+.side h4{margin:0 0 4px;color:#fff;font:600 15px Oswald,sans-serif}
+.side select{background:#fff;color:#0f1d33;border-color:#fff}
+.net{align-self:center;color:var(--ball);font:600 20px Oswald,sans-serif;writing-mode:vertical-rl;border-left:2px dashed rgba(255,255,255,.6);padding-left:6px}
+.sets{display:grid;gap:8px;margin-bottom:6px}
+.set{display:grid;grid-template-columns:70px 1fr 14px 1fr;align-items:center;gap:6px}
+.set span{font-size:14px;color:var(--mute)}.set input{margin:0;text-align:center}
+.hint,.msg{font-size:13px;color:var(--mute);margin:6px 0 10px}
+.msg.err{color:var(--bad)}.msg.ok{color:var(--good)}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.list li:first-child{border-top:0}
+.g{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}
+.g .t{font-size:15px}.g .t:last-child{text-align:right}.g .w{font-weight:600}
+.g .sc{font:600 17px Oswald,sans-serif;white-space:nowrap;text-align:center}
+.meta{font-size:13px;color:var(--mute);margin-bottom:2px}
+.badge{display:inline-block;background:var(--ball);color:#1a2a00;border-radius:8px;padding:0 6px;font-size:12px;font-weight:600;margin-left:6px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-size:12px;color:var(--mute);font-weight:500;text-align:left;padding:6px 6px;border-bottom:1px solid var(--line)}
+td{padding:9px 6px;border-bottom:1px solid var(--line)}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pos{color:var(--good)}.neg{color:var(--bad)}
+.rk{font:600 18px Oswald,sans-serif;width:2em;color:var(--mute)}
+tr.lead .rk{color:var(--court)}tr.lead td:nth-child(2){font-weight:600}
+.big{font:600 clamp(36px,9vw,56px)/1 Oswald,sans-serif;margin:4px 0 6px}
+.mnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.mnav h2{margin:0;text-align:center;flex:1}
+.bars .r{display:grid;grid-template-columns:7.5em minmax(0,1fr) 2.2em;gap:8px;align-items:center;margin:6px 0;font-size:15px}
+.bars .r div{height:14px;background:var(--bg);border-radius:7px;overflow:hidden}
+.bars .r i{display:block;height:100%;background:var(--court);border-radius:7px}
+.bars .r b{text-align:right;font-family:Oswald,sans-serif}
+.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty{color:var(--mute);text-align:center;padding:18px 6px}
+.status{background:var(--ball);color:#1a2a00;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-weight:500}
+.status:empty{display:none}
+.modal{position:fixed;inset:0;background:rgba(5,12,25,.55);display:grid;place-items:center;padding:16px;z-index:9}
+.modal[hidden]{display:none}
+.modal .card{max-width:380px;width:100%}
+.modal .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+.view{display:none}.view.on{display:block}
+@media(max-width:600px){.stats{gap:6px}.stat{padding:8px}.row2{grid-template-columns:minmax(0,1fr)}table{font-size:14px}.hide-s{display:none}.g .t{font-size:14px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <svg class="lines" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2"><rect x="10" y="10" width="380" height="180"/><line x1="200" y1="10" x2="200" y2="190"/><line x1="70" y1="10" x2="70" y2="190"/><line x1="330" y1="10" x2="330" y2="190"/><line x1="70" y1="100" x2="330" y2="100"/></g></svg>
+  <div class="wrap">
+    <h1>Падел: общий банк и рейтинг</h1>
+    <div class="stats">
+      <div class="stat hot"><b id="stBank">—</b><span>в банке</span></div>
+      <div class="stat"><b id="stMonth">—</b><span id="stMonthL">игр в этом месяце</span></div>
+      <div class="stat"><b id="stLead">—</b><span>лидер рейтинга</span></div>
+    </div>
+    <nav id="tabs">
+      <a href="#games" data-v="games">Игры</a>
+      <a href="#month" data-v="month">Месяц</a>
+      <a href="#rating" data-v="rating">Рейтинг</a>
+      <a href="#bank" data-v="bank">Банк</a>
+      <a href="#players" data-v="players">Игроки</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <div class="status" id="status">Загружаю данные…</div>
+
+  <section class="view" id="v-games">
+    <form class="card" id="gf">
+      <h3>Записать игру</h3>
+      <div class="row2">
+        <label>Дата<input type="date" id="gd" required></label>
+        <label>Оплата корта из банка, ₴<input type="number" id="gc" min="0" step="1" inputmode="decimal" placeholder="если платили за эту игру"></label>
+      </div>
+      <div class="court">
+        <div class="side"><h4>Команда 1</h4><select id="a1" aria-label="Команда 1, игрок 1"></select><select id="a2" aria-label="Команда 1, игрок 2"></select></div>
+        <div class="net">VS</div>
+        <div class="side"><h4>Команда 2</h4><select id="b1" aria-label="Команда 2, игрок 1"></select><select id="b2" aria-label="Команда 2, игрок 2"></select></div>
+      </div>
+      <div class="sets" id="sets"></div>
+      <p class="hint">Счёт можно не заполнять — игра всё равно попадёт в учёт за месяц, но не в рейтинг.</p>
+      <button type="submit" id="gbtn">Записать игру</button>
+      <p class="msg" id="gmsg"></p>
+    </form>
+    <div class="card"><h3>Последние игры</h3><ul class="list" id="glist"></ul><button class="ghost" id="gmore" hidden>Показать ещё</button></div>
+  </section>
+
+  <section class="view" id="v-month">
+    <div class="card">
+      <div class="mnav"><button class="ghost" id="mp" aria-label="Предыдущий месяц">‹</button><h2 id="mt"></h2><button class="ghost" id="mn" aria-label="Следующий месяц">›</button></div>
+      <div id="msum" class="meta"></div>
+      <div class="bars" id="mbars"></div>
+    </div>
+    <div class="card"><h3>Кто сколько сыграл</h3><table><thead><tr><th>Игрок</th><th class="n">Игр</th><th class="n">Побед</th><th class="n">Доля расходов</th></tr></thead><tbody id="mtab"></tbody></table>
+    <p class="hint">Доля = расходы месяца из банка × (игры игрока ÷ все места в играх месяца).</p></div>
+  </section>
+
+  <section class="view" id="v-rating">
+    <div class="card"><h3>Рейтинг</h3>
+      <table><thead><tr><th></th><th>Игрок</th><th class="n">Очки</th><th class="n">И</th><th class="n">В–П</th><th class="n">%</th><th class="n hide-s">Сеты</th></tr></thead><tbody id="rtab"></tbody></table>
+      <p class="hint">Все начинают с 1000 очков. За победу над более сильной парой даётся больше очков, над более слабой — меньше (система Эло). Учитываются игры со счётом.</p>
+    </div>
+  </section>
+
+  <section class="view" id="v-bank">
+    <div class="card"><span class="meta">Сейчас в банке</span><div class="big" id="bbal">—</div><div class="meta" id="bsub"></div></div>
+    <div class="row2">
+      <form class="card" id="inf"><h3>Взнос в банк</h3>
+        <label>Кто внёс<select id="ip"></select></label>
+        <div class="row2"><label>Сумма, ₴<input type="number" id="ia" min="1" step="1" inputmode="decimal" required></label><label>Дата<input type="date" id="id" required></label></div>
+        <p></p><button type="submit">Добавить взнос</button><p class="msg" id="imsg"></p></form>
+      <form class="card" id="outf"><h3>Покупка времени</h3>
+        <label>За что<input type="text" id="on" maxlength="80" placeholder="Например: 4 часа корта, декабрь"></label>
+        <div class="row2"><label>Сумма, ₴<input type="number" id="oa" min="1" step="1" inputmode="decimal" required></label><label>Дата<input type="date" id="od" required></label></div>
+        <p></p><button type="submit">Списать из банка</button><p class="msg" id="omsg"></p></form>
+    </div>
+    <div class="card"><h3>Баланс по игрокам</h3><table><thead><tr><th>Игрок</th><th class="n">Внёс</th><th class="n">Наиграл</th><th class="n">Итог</th></tr></thead><tbody id="btab"></tbody></table>
+      <p class="hint">«Наиграл» — доля расходов по сыгранным играм. Плюс — у игрока есть запас, минус — пора докинуть в банк.</p></div>
+    <div class="card"><h3>Все операции</h3><ul class="list" id="blist"></ul></div>
+  </section>
+
+  <section class="view" id="v-players">
+    <form class="card" id="pf"><h3>Добавить игрока</h3>
+      <div class="row2"><label>Имя<input type="text" id="pn" maxlength="30" required placeholder="Имя или ник"></label><div style="align-self:end"><button type="submit" style="width:100%">Добавить</button></div></div>
+      <p class="msg" id="pmsg"></p></form>
+    <div class="card"><h3>Состав</h3><ul class="list" id="plist"></ul>
+      <p class="hint">Игрока с играми нельзя удалить — его можно убрать в архив, история сохранится.</p></div>
+  </section>
+</main>
+
+<div class="modal" id="modal" hidden><div class="card" role="dialog" aria-modal="true"><h3 id="mq">Удалить?</h3><p class="meta" id="mqs"></p><div class="btns"><button class="ghost" id="mno" type="button">Отмена</button><button id="myes" type="button">Удалить</button></div></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MN=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+const MG=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const money=n=>{const v=Math.round(n||0);return (v<0?'−':'')+Math.abs(v).toLocaleString('ru-RU')+' ₴'};
+const fdate=s=>{if(!s)return '';const[y,m,d]=s.split('-');return +d+' '+MG[+m-1]+(y!==today().slice(0,4)?' '+y:'')};
+const mtitle=m=>{const[y,mm]=m.split('-');const t=MN[+mm-1];return t[0].toUpperCase()+t.slice(1)+' '+y};
+const S={players:[],games:[],bank:[]},ready={};
+let db=null,canWrite=true,month=today().slice(0,7),shown=20,view='games',pending=null;
+
+const uid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)});
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2600)};
+const setStatus=t=>{$('#status').textContent=t};
+const msg=(id,t,ok)=>{const e=$(id);e.textContent=t;e.className='msg '+(ok?'ok':'err');if(ok)setTimeout(()=>{if(e.textContent===t)e.textContent=''},3000)};
+async function write(fn,okText){
+  if(!db){toast('Нет подключения к данным');return false}
+  if(!canWrite){toast('У вас доступ только на просмотр');return false}
+  try{await fn();if(okText)toast(okText);return true}
+  catch(e){const c=e&&e.code;
+    console.error(e);toast('Не удалось сохранить, попробуйте ещё раз');
+    return false}
+}
+function ask(q,sub){$('#mq').textContent=q;$('#mqs').textContent=sub||'';$('#modal').hidden=false;$('#mno').focus();return new Promise(r=>{pending=r})}
+const closeAsk=v=>{$('#modal').hidden=true;if(pending){pending(v);pending=null}};
+$('#mno').onclick=()=>closeAsk(false);$('#myes').onclick=()=>closeAsk(true);
+$('#modal').onclick=e=>{if(e.target.id==='modal')closeAsk(false)};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden)closeAsk(false)});
+
+/* ---------- расчёты ---------- */
+const byDate=(x,y)=>(x.date||'').localeCompare(y.date||'')||(x.ts||0)-(y.ts||0);
+const pmap=()=>Object.fromEntries(S.players.map(p=>[p.id,p]));
+const pname=(id,P)=>(P[id]&&P[id].name)||'—';
+const inG=g=>[...(g.a||[]),...(g.b||[])].filter(Boolean);
+const setsWon=g=>{let a=0,b=0;(g.sets||[]).forEach(s=>{if(s[0]>s[1])a++;else if(s[1]>s[0])b++});return[a,b]};
+const winner=g=>{const[a,b]=setsWon(g);return a>b?'a':b>a?'b':null};
+const avg=a=>a.reduce((s,x)=>s+x,0)/a.length;
+function rating(){
+  const r={},st={};S.players.forEach(p=>{r[p.id]=1000;st[p.id]={g:0,w:0,l:0,sf:0,sa:0}});
+  [...S.games].sort(byDate).forEach(g=>{
+    const A=(g.a||[]).filter(id=>id in r),B=(g.b||[]).filter(id=>id in r);
+    [...A,...B].forEach(id=>st[id].g++);
+    const w=winner(g);if(!w||!A.length||!B.length)return;
+    const[sa,sb]=setsWon(g);
+    A.forEach(id=>{st[id].sf+=sa;st[id].sa+=sb});B.forEach(id=>{st[id].sf+=sb;st[id].sa+=sa});
+    const ea=1/(1+10**((avg(B.map(i=>r[i]))-avg(A.map(i=>r[i])))/400));
+    const d=32*((w==='a'?1:0)-ea);
+    A.forEach(id=>r[id]+=d);B.forEach(id=>r[id]-=d);
+    (w==='a'?A:B).forEach(id=>st[id].w++);(w==='a'?B:A).forEach(id=>st[id].l++);
+  });
+  return S.players.map(p=>({id:p.id,name:p.name,r:Math.round(r[p.id]),...st[p.id]})).filter(x=>x.g>0).sort((x,y)=>y.r-x.r||y.w-x.w);
+}
+function months(){
+  const M={},mk=m=>M[m]||(M[m]={pg:{},wins:{},tot:0,games:0,exp:0});
+  S.games.forEach(g=>{const o=mk((g.date||'').slice(0,7));o.games++;const w=winner(g);
+    inG(g).forEach(id=>{o.pg[id]=(o.pg[id]||0)+1;o.tot++});
+    if(w)(g[w]||[]).filter(Boolean).forEach(id=>o.wins[id]=(o.wins[id]||0)+1)});
+  S.bank.filter(t=>t.kind==='out').forEach(t=>{mk((t.date||'').slice(0,7)).exp+=+t.amount||0});
+  const used={};let unalloc=0;
+  for(const k in M){const o=M[k];if(!o.tot){unalloc+=o.exp;continue}for(const id in o.pg)used[id]=(used[id]||0)+o.exp*o.pg[id]/o.tot}
+  return{M,used,unalloc};
+}
+const balance=()=>S.bank.reduce((s,t)=>s+(t.kind==='in'?1:-1)*(+t.amount||0),0);
+
+/* ---------- отрисовка ---------- */
+function fillSelect(sel,opts,blank){const v=sel.value;sel.innerHTML=(blank?`<option value="">${esc(blank)}</option>`:'')+opts.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');if([...sel.options].some(o=>o.value===v))sel.value=v}
+function renderSelects(){
+  const act=S.players.filter(p=>!p.archived).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+  ['#a1','#a2','#b1','#b2'].forEach(s=>fillSelect($(s),act,'— игрок —'));
+  fillSelect($('#ip'),act,'— выберите —');
+}
+function renderTop(R,MM){
+  $('#stBank').textContent=money(balance());
+  const cur=MM.M[today().slice(0,7)];$('#stMonth').textContent=cur?cur.games:0;
+  $('#stMonthL').textContent='игр за '+MN[+today().slice(5,7)-1];
+  $('#stLead').textContent=R.length&&R[0].w?R[0].name:'—';
+}
+function gameRow(g,P){
+  const w=winner(g),t=(side)=>(g[side]||[]).filter(Boolean).map(id=>esc(pname(id,P))).join(' / ')||'—';
+  const sc=(g.sets||[]).map(s=>s[0]+':'+s[1]).join('  ')||'без счёта';
+  return `<li><div><div class="meta">${esc(fdate(g.date))}${+g.cost>0?`<span class="badge">${esc(money(g.cost))}</span>`:''}</div>
+  <div class="g"><span class="t${w==='a'?' w':''}">${t('a')}</span><span class="sc">${esc(sc)}</span><span class="t${w==='b'?' w':''}">${t('b')}</span></div></div>
+  <button class="x" data-del-game="${esc(g.id)}" aria-label="Удалить игру">×</button></li>`;
+}
+function renderGames(P){
+  const gs=[...S.games].sort(byDate).reverse();
+  $('#glist').innerHTML=gs.length?gs.slice(0,shown).map(g=>gameRow(g,P)).join(''):'<li class="empty" style="display:block">Игр пока нет. Сначала добавьте игроков во вкладке «Игроки», затем запишите первую игру.</li>';
+  $('#gmore').hidden=gs.length<=shown;
+}
+function renderMonth(P,MM){
+  $('#mt').textContent=mtitle(month);
+  const o=MM.M[month]||{pg:{},wins:{},tot:0,games:0,exp:0};
+  const per=o.tot?o.exp/o.tot:0;
+  $('#msum').textContent=`Игр: ${o.games} · Расходы из банка: ${money(o.exp)}`+(o.tot&&o.exp?` · ≈ ${money(per)} за игру на человека`:'')+(!o.tot&&o.exp?' · в этом месяце нет игр, расходы не распределены':'');
+  const rows=Object.keys(o.pg).map(id=>({id,name:pname(id,P),g:o.pg[id],w:o.wins[id]||0,s:o.exp*o.pg[id]/(o.tot||1)})).sort((a,b)=>b.g-a.g||a.name.localeCompare(b.name,'ru'));
+  const mx=Math.max(1,...rows.map(r=>r.g));
+  $('#mbars').innerHTML=rows.map(r=>`<div class="r"><span class="nm">${esc(r.name)}</span><div><i style="width:${(r.g/mx*100).toFixed(1)}%"></i></div><b>${r.g}</b></div>`).join('')||'<p class="empty">В этом месяце игр нет</p>';
+  $('#mtab').innerHTML=rows.map(r=>`<tr><td class="nm">${esc(r.name)}</td><td class="n">${r.g}</td><td class="n">${r.w}</td><td class="n">${esc(money(r.s))}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">—</td></tr>';
+  $('#mn').disabled=month>=today().slice(0,7);
+}
+function renderRating(R){
+  $('#rtab').innerHTML=R.length?R.map((p,i)=>{const d=p.w+p.l,pc=d?Math.round(p.w/d*100)+'%':'—';
+    return `<tr class="${i===0&&p.w?'lead':''}"><td class="rk">${i+1}</td><td class="nm">${esc(p.name)}</td><td class="n num">${p.r}</td><td class="n">${p.g}</td><td class="n">${p.w}–${p.l}</td><td class="n">${pc}</td><td class="n hide-s">${p.sf}:${p.sa}</td></tr>`}).join('')
+    :'<tr><td colspan="7" class="empty">Рейтинг появится после первой игры со счётом</td></tr>';
+}
+function renderBank(P,MM){
+  const b=balance();$('#bbal').textContent=money(b);$('#bbal').className='big'+(b<0?' neg':'');
+  const tin=S.bank.filter(t=>t.kind==='in').reduce((s,t)=>s+(+t.amount||0),0);
+  $('#bsub').textContent=`Внесено всего ${money(tin)} · потрачено ${money(tin-b)}`+(MM.unalloc?` · ${money(MM.unalloc)} расходов в месяцах без игр не распределено`:'');
+  const dep={};S.bank.filter(t=>t.kind==='in').forEach(t=>dep[t.pid]=(dep[t.pid]||0)+(+t.amount||0));
+  const ids=[...new Set([...Object.keys(dep),...Object.keys(MM.used)])];
+  const rows=ids.map(id=>({name:pname(id,P),d:dep[id]||0,u:MM.used[id]||0})).map(r=>({...r,x:r.d-r.u})).sort((a,b)=>a.x-b.x);
+  $('#btab').innerHTML=rows.map(r=>`<tr><td class="nm">${esc(r.name)}</td><td class="n">${esc(money(r.d))}</td><td class="n">${esc(money(r.u))}</td><td class="n ${r.x>=0?'pos':'neg'}">${r.x>0?'+':''}${esc(money(r.x))}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Пока нет взносов</td></tr>';
+  const tx=[...S.bank].sort(byDate).reverse();
+  $('#blist').innerHTML=tx.map(t=>`<li><div><div class="meta">${esc(fdate(t.date))}</div><div>${t.kind==='in'?`Взнос — ${esc(pname(t.pid,P))}`:esc(t.note||'Расход')} <b class="${t.kind==='in'?'pos':'neg'}" style="white-space:nowrap">${t.kind==='in'?'+':'−'}${esc(money(t.amount))}</b></div></div><button class="x" data-del-tx="${esc(t.id)}" aria-label="Удалить операцию">×</button></li>`).join('')||'<li class="empty" style="display:block">Операций пока нет</li>';
+}
+function renderPlayers(){
+  const cnt={};S.games.forEach(g=>inG(g).forEach(id=>cnt[id]=(cnt[id]||0)+1));
+  const used=new Set([...Object.keys(cnt),...S.bank.map(t=>t.pid).filter(Boolean)]);
+  const ps=[...S.players].sort((a,b)=>(!!a.archived-!!b.archived)||a.name.localeCompare(b.name,'ru'));
+  $('#plist').innerHTML=ps.map(p=>`<li><div><b>${esc(p.name)}</b>${p.archived?' <span class="meta">· в архиве</span>':''}<div class="meta">игр: ${cnt[p.id]||0}</div></div>
+   ${used.has(p.id)?`<button class="ghost" data-arch="${esc(p.id)}">${p.archived?'Вернуть':'В архив'}</button>`:`<button class="x" data-del-p="${esc(p.id)}" aria-label="Удалить игрока">×</button>`}</li>`).join('')||'<li class="empty" style="display:block">Добавьте всех, кто играет</li>';
+}
+function render(){const P=pmap(),R=rating(),MM=months();renderSelects();renderTop(R,MM);renderGames(P);renderMonth(P,MM);renderRating(R);renderBank(P,MM);renderPlayers()}
+function applyWrite(){document.querySelectorAll('form button[type=submit]').forEach(b=>b.disabled=!canWrite);if(!canWrite)setStatus('Доступ только для просмотра. Чтобы вносить игры, попросите владельца пригласить вас редактором.')}
+
+/* ---------- вкладки ---------- */
+function show(){const h=location.hash.slice(1);view=['games','month','rating','bank','players'].includes(h)?h:'games';
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+view));
+  document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.v===view))}
+addEventListener('hashchange',show);show();
+
+/* ---------- формы ---------- */
+$('#sets').innerHTML=[1,2,3].map(i=>`<div class="set"><span>Сет ${i}</span><input type="number" min="0" max="99" inputmode="numeric" id="s${i}a" aria-label="Сет ${i}, команда 1"><span style="text-align:center">:</span><input type="number" min="0" max="99" inputmode="numeric" id="s${i}b" aria-label="Сет ${i}, команда 2"></div>`).join('');
+['#gd','#id','#od'].forEach(s=>$(s).value=today());
+$('#gf').onsubmit=async e=>{e.preventDefault();
+  const v=s=>$(s).value,a=[v('#a1'),v('#a2')].filter(Boolean),b=[v('#b1'),v('#b2')].filter(Boolean),all=[...a,...b];
+  if(!a.length||!b.length)return msg('#gmsg','Выберите хотя бы по одному игроку в каждой команде');
+  if(new Set(all).size!==all.length)return msg('#gmsg','Один игрок выбран дважды');
+  const sets=[];for(const i of[1,2,3]){const x=v('#s'+i+'a'),y=v('#s'+i+'b');if(x===''&&y==='')continue;if(x===''||y==='')return msg('#gmsg','Заполните счёт сета '+i+' для обеих команд');sets.push([+x,+y])}
+  const cost=Math.max(0,+v('#gc')||0),date=v('#gd')||today(),ts=Date.now();
+  const btn=$('#gbtn');btn.disabled=true;
+  const gid=uid();
+  const ok=await write(async()=>{await ins('games',{id:gid,date,a,b,sets,cost,ts});if(cost>0)await ins('bank',{id:uid(),kind:'out',amount:cost,date,note:'Корт · игра '+fdate(date),game_id:gid,ts})});
+  btn.disabled=!canWrite;
+  if(ok){msg('#gmsg','Игра записана',1);['#gc','#s1a','#s1b','#s2a','#s2b','#s3a','#s3b'].forEach(s=>$(s).value='')}
+};
+$('#gmore').onclick=()=>{shown+=20;render()};
+$('#inf').onsubmit=async e=>{e.preventDefault();const pid=$('#ip').value,amount=+$('#ia').value;
+  if(!pid)return msg('#imsg','Выберите игрока');if(!(amount>0))return msg('#imsg','Введите сумму');
+  if(await write(()=>ins('bank',{id:uid(),kind:'in',pid,amount,date:$('#id').value||today(),ts:Date.now()}))){msg('#imsg','Взнос добавлен',1);$('#ia').value=''}};
+$('#outf').onsubmit=async e=>{e.preventDefault();const amount=+$('#oa').value;if(!(amount>0))return msg('#omsg','Введите сумму');
+  if(await write(()=>ins('bank',{id:uid(),kind:'out',amount,date:$('#od').value||today(),note:$('#on').value.trim()||'Покупка времени',ts:Date.now()}))){msg('#omsg','Списано из банка',1);$('#oa').value='';$('#on').value=''}};
+$('#pf').onsubmit=async e=>{e.preventDefault();const name=$('#pn').value.trim();if(!name)return;
+  if(S.players.some(p=>p.name.toLowerCase()===name.toLowerCase()))return msg('#pmsg','Такой игрок уже есть');
+  if(await write(()=>ins('players',{id:uid(),name,archived:false,ts:Date.now()}))){msg('#pmsg',name+' добавлен(а)',1);$('#pn').value=''}};
+$('#mp').onclick=()=>{let[y,m]=month.split('-').map(Number);m--;if(!m){m=12;y--}month=y+'-'+pad(m);render()};
+$('#mn').onclick=()=>{let[y,m]=month.split('-').map(Number);m++;if(m>12){m=1;y++}month=y+'-'+pad(m);render()};
+document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+  if(d.delGame){const g=S.games.find(x=>x.id===d.delGame);if(!g)return;const linked=S.bank.filter(x=>x.game_id===g.id);
+    if(await ask('Удалить игру?',fdate(g.date)+(linked.length?' · оплата корта из банка тоже вернётся':'')))
+      await write(async()=>{for(const x of linked)await del('bank',x.id);await del('games',g.id)},'Игра удалена')}
+  if(d.delTx){if(await ask('Удалить операцию?','Баланс банка пересчитается'))await write(()=>del('bank',d.delTx),'Операция удалена')}
+  if(d.delP){const p=S.players.find(x=>x.id===d.delP);if(p&&await ask('Удалить игрока '+p.name+'?'))await write(()=>del('players',p.id))}
+  if(d.arch){const p=S.players.find(x=>x.id===d.arch);if(p)await write(()=>upd('players',p.id,{archived:!p.archived}))}
+});
+
+/* ---------- данные (Supabase) ---------- */
+render();applyWrite();
+const SB_URL='https://dovuaqrvagkhkbzdlfbw.supabase.co',SB_KEY='sb_publishable_10DEOuowl9eE6PcD04s7Kg_iaKg2E4Q';
+const tg=window.Telegram&&Telegram.WebApp;
+if(tg){try{tg.ready();tg.expand();document.documentElement.dataset.theme=tg.colorScheme==='dark'?'dark':'light';tg.onEvent('themeChanged',()=>{document.documentElement.dataset.theme=tg.colorScheme==='dark'?'dark':'light'})}catch(_){}}
+const sb=window.supabase?supabase.createClient(SB_URL,SB_KEY):null;db=sb;
+async function ins(t,o){const{error}=await sb.from(t).insert(o);if(error)throw error;await load(t)}
+async function del(t,id){const{error}=await sb.from(t).delete().eq('id',id);if(error)throw error;await load(t)}
+async function upd(t,id,o){const{error}=await sb.from(t).update(o).eq('id',id);if(error)throw error;await load(t)}
+async function load(t){const{data,error}=await sb.from(t).select('*').limit(5000);if(error)throw error;S[t]=data.map(r=>({...r,amount:r.amount==null?r.amount:+r.amount,cost:r.cost==null?r.cost:+r.cost}));render()}
+async function loadAll(){try{await Promise.all(['players','games','bank'].map(load));setStatus('')}catch(e){console.error(e);setStatus('Не удалось загрузить данные. Проверьте интернет и обновите.')}}
+if(!sb){setStatus('Не удалось подключиться к базе. Обновите страницу.');canWrite=false;applyWrite()}
+else{
+  loadAll();
+  try{sb.channel('padel').on('postgres_changes',{event:'*',schema:'public'},p=>{if(p.table)load(p.table).catch(()=>{})}).subscribe()}catch(_){}
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadAll()});
+}
+}
+</script>
+</body>
+</html>
